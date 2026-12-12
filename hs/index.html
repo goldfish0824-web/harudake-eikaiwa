@@ -56,8 +56,11 @@ main.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);colum
 .conf{grid-column:1;grid-row:2;display:grid;gap:20px}
 .side{grid-column:2;grid-row:1/3;position:sticky;top:16px;display:grid;gap:14px;max-height:calc(100vh - 32px);overflow:auto;padding:14px 12px 12px 4px}
 .label{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-size:13px;font-weight:800;letter-spacing:.08em;color:var(--soft)}
-.label::after{content:"";flex:1;height:1px;background:var(--line)}
+.label::after{content:"";flex:1;height:1px;background:var(--line);order:1}
 .label.gap{margin-top:22px}
+.reset{order:2;flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 13px;border:1.5px solid var(--line);border-radius:99px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;font-weight:700;letter-spacing:0;cursor:pointer}
+.reset:hover{border-color:var(--soft2)}
+.reset svg{width:15px;height:15px;color:var(--acc)}
 .intro{margin:16px 0 0;color:var(--soft);font-size:15px}
 
 /* choices */
@@ -80,7 +83,7 @@ main.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);colum
 .card.sp{border-style:dashed;background:transparent;box-shadow:none}
 .card[aria-pressed=true]{border-color:var(--acc);background:var(--accSoft);box-shadow:0 0 0 1px var(--acc)}
 .card[aria-pressed=true]::after{content:"";position:absolute;top:9px;right:9px;width:18px;height:18px;border-radius:50%;background:var(--acc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 12.5l4.2 4.2L18.5 8'/%3E%3C/svg%3E") center/12px no-repeat}
-:is(.view,.mode,.card,.copy,.open,.reroll,.nextstep,summary):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+:is(.view,.mode,.card,.copy,.open,.reroll,.reset,.nextstep,summary):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .subopt{margin-top:12px;padding:16px 18px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
 
 /* settings */
@@ -99,6 +102,7 @@ legend{font-weight:800;font-size:14px;padding:0;margin-bottom:8px}
 .seg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
 .check{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;min-height:44px;cursor:pointer}
 .check input{width:22px;height:22px;accent-color:var(--acc);margin:0;flex:none}
+.check.ext{margin-top:6px;font-size:14px;line-height:1.45}
 .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr));gap:8px}
 .tick{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);font-size:14.5px;font-weight:700;line-height:1.4;cursor:pointer;min-height:48px;transition:border-color .15s,background .15s}
 .tick:hover{border-color:var(--soft2)}
@@ -239,7 +243,7 @@ footer{padding-top:18px;padding-bottom:30px;font-size:13px;color:var(--bandSoft)
 
 <main class="wrap grid">
   <section class="pick" id="pickP" aria-label="練習を選ぶ">
-    <p class="label">練習の種類</p>
+    <div class="label"><span>練習の種類</span><button class="reset" id="reset" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg><span id="resetLabel"></span></button></div>
     <div class="modes" role="tablist" id="modes"></div>
     <p class="intro" id="intro"></p>
     <p class="label gap" id="cardsLabel"></p>
@@ -332,6 +336,7 @@ window.APP = {
   ],
   defLevel: "ep2",
   eikenGrades: ["g3", "gp2", "gp2p", "g2", "gp1"],
+  resetLabel: "最初の設定に戻す",
   commands: [
     ["Hint", "ヒントをもらう（使える単語や答え方の始め）", "give me a hint (useful words, or how to start my answer)."],
     ["Repeat", "もう一度言ってもらう", "say your last sentence again."],
@@ -890,17 +895,25 @@ const INC = [
   { id: "retry", ja: "もう一度チャレンジ", ds: "フィードバックのあと、同じ質問に答え直す" }
 ];
 
+const newSeed = () => 1 + Math.floor(Math.random() * 2147483000);
 function fresh() {
-  return {
+  const f = {
     view: "practice",
     mode: "qa", sel: { qa: A.topics[0].id, rp: A.scenes[0].id, db: A.debates[0].id, iv: A.interviews[0].id },
     custom: { qa: "", rp: "", db: "" }, ivIn: {},
     level: A.defLevel, io: "voice", corr: "end", len: "normal", jp: true, accent: "us",
     style: HS ? "interview" : "chat", order: "list", diff: "normal", dbf: "discussion", stance: "random",
-    extra: "", seed: 1 + Math.floor(Math.random() * 2147483000),
+    extend: false, extra: "", seed: newSeed(),
+    drawn: { qa: "", rp: "", db: "", at: 0 },   // 「おまかせ」で引いたもの（at：引いた時刻）
+    pick: { id: "", len: "", main: [], extra: [] },   // トピック別Q&Aで今出している質問（main：本題、extra：延長したとき用）
+    hist: { t: { qa: [], rp: [], db: [] }, q: {} },   // 練習した記録（t：トピック・場面・テーマ、q：トピックごとの出した質問）
     crit: HS ? { eiken: true } : { cefr: true }, eg: "", amt: HS ? "3" : "5",
     inc: { good: true, corr: true, up: true, model: HS, mode: true, tip: true, retry: false }, rvExtra: ""
   };
+  // 版ごとの「いつもの設定」（data_*.js の defaults）で上書きする
+  const D = A.defaults || {};
+  for (const k in D) { if (f[k] && typeof f[k] === "object") Object.assign(f[k], D[k]); else f[k] = D[k]; }
+  return f;
 }
 let st = fresh();
 try {
@@ -916,18 +929,76 @@ if (!A.levels.some(l => l.id === st.level)) st.level = A.defLevel;
 if (!LIST[st.mode]) st.mode = "qa";
 if (st.view !== "review") st.view = "practice";
 if (!EG[st.eg] || !EGS.includes(st.eg)) st.eg = "";
-for (const m in LIST) if (st.sel[m] !== "__custom" && !LIST[m].some(x => x.id === st.sel[m])) st.sel[m] = LIST[m][0].id;
-if (st.sel.iv === "__custom") st.sel.iv = A.interviews[0].id;
+for (const m in LIST) {
+  const v = st.sel[m];
+  if ((v === "__custom" || v === "__rand") ? m === "iv" : !LIST[m].some(x => x.id === v)) st.sel[m] = LIST[m][0].id;
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+// 「おまかせ」：選んだままにしておくと、前に引いてから2時間たったページを開いたときに新しく引き直す
+// まだ練習していないものから引く（全部練習したら一巡目からやり直す）
+const RAND = ["qa", "rp", "db"], STALE = 2 * 60 * 60 * 1000;
+if (!st.hist.t || typeof st.hist.t !== "object") st.hist.t = {};
+RAND.forEach(m => { if (!Array.isArray(st.hist.t[m])) st.hist.t[m] = []; });
+if (!st.hist.q || typeof st.hist.q !== "object" || Array.isArray(st.hist.q)) st.hist.q = {};
+if (!Array.isArray(st.pick.main) || !Array.isArray(st.pick.extra)) st.pick = fresh().pick;
+function draw(m) {
+  const done = new Set(st.hist.t[m]);
+  let L = LIST[m].filter(x => x.id !== st.drawn[m] && !done.has(x.id));
+  if (!L.length) L = LIST[m].filter(x => x.id !== st.drawn[m]);
+  st.drawn[m] = L[Math.floor(Math.random() * L.length)].id;
+}
+function redraw() { RAND.forEach(m => { if (st.sel[m] === "__rand") draw(m); }); st.drawn.at = Date.now(); st.seed = newSeed(); st.pick.id = ""; }
+RAND.forEach(m => { if (!LIST[m].some(x => x.id === st.drawn[m])) draw(m); });
+if (!(Date.now() - st.drawn.at < STALE)) redraw();
 
 const rng = seed => { let s = seed % 2147483646 + 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
 const shuffle = (arr, seed) => { const a = arr.slice(), r = rng(seed); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const cur = () => LIST[st.mode].find(x => x.id === st.sel[st.mode]);
+const cur = () => { const m = st.mode, id = st.sel[m]; return LIST[m].find(x => x.id === (id === "__rand" ? st.drawn[m] : id)); };
 const isCustom = () => st.sel[st.mode] === "__custom";
+const isRand = () => st.sel[st.mode] === "__rand";
+const lenOn = () => !(st.mode === "rp" || (st.mode === "iv" && !!cur().fixed));   // 「練習の長さ」を選べる練習か
+const extOn = () => st.extend && lenOn();
+const MINS_EN = { short: "about five minutes", normal: "about ten minutes", long: "about fifteen minutes" };
+const KEEP = "ask me in one short sentence whether I want to keep going. If I do, ";
 const nOf = m => LEN[m][st.len];
 const lvl = () => A.levels.find(l => l.id === st.level);
 const egCur = () => st.eg || (EGS.includes(lvl().eg) ? lvl().eg : EGS[0]);
-const qaQs = t => (st.order === "shuffle" ? shuffle(t.q, st.seed) : t.q).slice(0, nOf("qa"));
+// トピック別Q&Aの質問。中〜上級版は p（身近）・o（意見）・d（深い）に分けてあり、p→o→d の順に出す。高校生版は分けていない
+const MIX = { short: [2, 1, 1], normal: [3, 2, 1], long: [4, 3, 1] }, SPARE = [1, 2, 1];   // 本題・延長用に出す p・o・d の数
+const qGroups = t => Array.isArray(t.q) ? [t.q] : ["p", "o", "d"].map(k => t.q[k] || []);
+const qMix = t => Array.isArray(t.q) ? [[nOf("qa")], [4]] : [MIX[st.len], SPARE];
+const qh = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function qaPick(t) {
+  const G = qGroups(t), [mix, spare] = qMix(t);
+  if (st.order !== "shuffle")   // 決まった順：各グループの最初から
+    return { main: G.flatMap((g, i) => g.slice(0, mix[i])), extra: G.flatMap((g, i) => g.slice(mix[i], mix[i] + spare[i])) };
+  const P = st.pick, all = G.flat();
+  if (P.id !== t.id || P.len !== st.len || !P.main.length || !P.main.concat(P.extra).every(q => all.includes(q))) newPick(t);
+  return P;
+}
+// まだ出ていない質問から選び直す（avoid：引き直す前の質問。なるべく避ける）
+function newPick(t, avoid) {
+  const G = qGroups(t), [mix, spare] = qMix(t), used = new Set(st.hist.q[t.id] || []), av = new Set(avoid || []);
+  const rank = q => (used.has(qh(q)) ? 1 : 0) + (av.has(q) ? 2 : 0);
+  const take = (g, k, skip) => shuffle(g.filter(q => !skip.has(q)), newSeed()).sort((a, b) => rank(a) - rank(b)).slice(0, k);
+  const main = G.flatMap((g, i) => take(g, mix[i], new Set())), chosen = new Set(main);
+  Object.assign(st.pick, { id: t.id, len: st.len, main, extra: G.flatMap((g, i) => take(g, spare[i], chosen)) });
+}
+// コピーしたら「練習した」と記録する。本題の質問は出したことにし、グループを使い切ったら一巡目からやり直す
+function markDone() {
+  if (st.view !== "practice" || isCustom()) return;
+  const m = st.mode, it = cur();
+  if (RAND.includes(m)) { const h = st.hist.t[m]; if (!h.includes(it.id)) h.push(it.id); if (h.length >= LIST[m].length) st.hist.t[m] = [it.id]; }
+  if (m === "qa" && st.order === "shuffle") {
+    const G = qGroups(it), now = new Set(G.flat().map(qh)), mine = new Set(qaPick(it).main.map(qh));
+    const u = new Set((st.hist.q[it.id] || []).filter(h => now.has(h)));
+    mine.forEach(h => u.add(h));
+    G.forEach(g => { if (g.every(q => u.has(qh(q)))) g.forEach(q => { if (!mine.has(qh(q))) u.delete(qh(q)); }); });
+    st.hist.q[it.id] = [...u];
+  }
+  save();
+}
 function ivRun() {
   const iv = cur(), inp = {};
   (iv.inputs || []).forEach(f => { inp[f.id] = String(st.ivIn[iv.id + "." + f.id] || "").trim(); });
@@ -950,9 +1021,10 @@ const fbxName = f => { const x = f && /^(?:【(.+?)】|\*\*(.+?)\*\*)/.exec(f); 
 
 /* ---------- STEP 1: 練習のプロンプト ---------- */
 function buildPrompt() {
-  const lv = lvl(), voice = st.io === "voice", m = st.mode, it = cur(), custom = isCustom();
+  const lv = lvl(), voice = st.io === "voice", m = st.mode, it = cur(), custom = isCustom(), ext = extOn();
   const P = [], add = (...x) => P.push(...x);
   let start = "", endPlan = "";
+  const stopPlan = "when I say I don't want to keep going";
   add(HS
     ? "Let's practice English conversation. You are my English conversation partner. I'm a Japanese high school student, and my English level is " + lv.en + "."
     : "Let's practice English conversation. You are my English conversation partner. I'm a Japanese adult learner of English, and my level is " + lv.en + ". I understand English quite well, but I want to speak more fluently and naturally.");
@@ -966,12 +1038,20 @@ function buildPrompt() {
         "Make your own questions about this topic, from easy to more difficult, to suit my level. Ask me about " + n + " main questions.");
     } else {
       add("Topic: " + it.en, "Ask me these main questions in this order. You can change the wording a little to fit the flow of the conversation.");
-      qaQs(it).forEach((q, i) => add((i + 1) + ". " + q));
+      qaPick(it).main.forEach((q, i) => add((i + 1) + ". " + q));
     }
+    const ex = custom ? [] : qaPick(it).extra;
     add(st.style === "interview"
       ? "After each of my answers, react briefly and naturally, then ask one or two short follow-up questions about what I said before you move on to the next main question."
       : "Make it feel like a relaxed chat between friends, not an interview: react to what I say, sometimes share a short opinion or experience of your own (you can make it up), and then ask me something. Still, keep the focus on me: I should talk more than you.");
-    endPlan = "after we finish the " + n + " main questions";
+    if (ext) {
+      add("The main questions take " + MINS_EN[st.len] + ". When we have finished them, don't end the practice yet: " + KEEP +
+        (ex.length ? "ask me the extra questions below, and after those, keep the conversation going with new questions on related topics"
+                   : "keep the conversation going with new questions, first going deeper into this topic and then moving on to related topics") +
+        ", until I say \"Finish\". If I don't, end the practice.");
+      if (ex.length) add("Extra questions (only after I say I want to keep going):", ...ex.map(q => "- " + q));
+    }
+    endPlan = ext ? stopPlan : "after we finish the " + n + " main questions";
     start = "Start now: say hello in one short, natural sentence and ask me the first question.";
   }
 
@@ -1011,8 +1091,9 @@ function buildPrompt() {
         "- Share your own opinion sometimes. It's fine if it's different from mine; that makes the discussion more interesting.",
         "- Ask follow-up questions that make me explain my reasons and give examples.",
         "- From time to time, bring in a new point of view (for example, " + (HS ? "a teacher's or a parent's point of view" : "the view of a different generation, industry, or country") + ").",
-        "- Have about " + n + " exchanges in total.");
-      endPlan = "after about " + n + " exchanges";
+        ext ? "- Have about " + n + " exchanges first (" + MINS_EN[st.len] + "). Then " + KEEP + "continue the discussion with new points of view or a related topic until I say \"Finish\". If I don't, end the practice."
+            : "- Have about " + n + " exchanges in total.");
+      endPlan = ext ? stopPlan : "after about " + n + " exchanges";
       start = "Start now: introduce the topic in one or two short sentences and ask for my opinion.";
     } else {
       add("Mode: Debate", motion ? "Motion: \"" + motion + "\"" : "Motion: choose a debate motion that suits my level, and tell me what it is.");
@@ -1022,7 +1103,8 @@ function buildPrompt() {
       add("Flow:",
         "1. Ask me to give my opening opinion.",
         "2. Give a short counterargument to my point" + (HS ? " (one or two easy sentences)" : "") + ", then ask me to respond.",
-        "3. Continue for about " + n + " rounds. Make one point at a time, and use realistic, reasonable arguments.",
+        "3. Continue for about " + n + " rounds" + (ext ? " (" + MINS_EN[st.len] + ")" : "") + ". Make one point at a time, and use realistic, reasonable arguments." +
+          (ext ? " Then " + KEEP + "continue with more rounds until I say I'm ready to finish." : ""),
         "4. At the end, ask me to give a short closing statement.");
       endPlan = "after my closing statement";
       start = "Start now: introduce the motion, tell me which side I am on, and ask for my opening opinion.";
@@ -1035,7 +1117,8 @@ function buildPrompt() {
   if (m === "iv") {
     const r = ivRun();
     add(...r.lines, "Stay in your role for the whole interview. The rules below still apply, but keep your reactions short and professional.");
-    start = r.start; endPlan = "at the end of the interview";
+    if (ext) add("The main questions take " + MINS_EN[st.len] + ". After them, " + KEEP + "ask me more questions until I say \"Finish\". If I don't, end the interview.");
+    start = r.start; endPlan = ext ? stopPlan : "at the end of the interview";
   }
 
   add("", "## How to talk with me");
@@ -1193,9 +1276,12 @@ function ticketInfo() {
   if (m === "qa") {
     if (custom) { title = st.custom.qa.trim() || "自分で決めたトピック"; sub = "質問はChatGPTが考えます（約" + nOf("qa") + "問）"; }
     else {
-      title = it.ja; sub = it.en; const qs = qaQs(it);
-      body = '<p class="t-h">聞かれる質問（' + qs.length + "問＋その場の追加質問）</p><ol class=\"t-list\">" + qs.map(q => "<li>" + esc(q) + "</li>").join("") + "</ol>";
-      if (st.order === "shuffle") reroll = "質問をシャッフルし直す";
+      title = it.ja; sub = it.en; const P = qaPick(it), li = q => "<li>" + esc(q) + "</li>";
+      body = '<p class="t-h">聞かれる質問（' + P.main.length + "問＋その場の追加質問）</p><ol class=\"t-list\">" + P.main.map(li).join("") + "</ol>";
+      if (st.order === "shuffle") reroll = "質問を選び直す";
+      if (extOn()) body += '<p class="t-set">' + MINS[st.len] + "たったら「続ける？」と聞かれます。" + (P.extra.length
+        ? "続けるなら、下の質問のあと、関連する話題に広がります。</p>" + '<p class="t-h">続けたときの質問</p><ol class="t-list" start="' + (P.main.length + 1) + '">' + P.extra.map(li).join("") + "</ol>"
+        : "乗ってきたら、そのまま続けられます。</p>");
     }
   } else if (m === "rp") {
     if (custom) { title = st.custom.rp.trim() || "自分で決めた場面"; sub = "役割とミッションはChatGPTが決めます"; }
@@ -1216,7 +1302,8 @@ function ticketInfo() {
       '<ul class="t-list">' + r.show.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>";
     if (it.reroll) reroll = it.id === "eiken1" ? "別のトピックにする" : "別のカードにする";
   }
-  const mins = m === "rp" ? "5〜10分" : (m === "iv" && cur().fixed) ? cur().mins : MINS[st.len];
+  if (isRand()) { sub += "（おまかせ）"; reroll = { qa: "別のトピックにする", rp: "別の場面にする", db: "別のテーマにする" }[m]; }
+  const mins = m === "rp" ? "5〜10分" : (m === "iv" && cur().fixed) ? cur().mins : MINS[st.len] + (extOn() ? "〜" : "");
   return { title, sub, body, reroll, mins };
 }
 
@@ -1234,6 +1321,7 @@ function renderTicket() {
     const voice = st.io === "voice", chips = [lvl().ja, "訂正：" + lab("corr", st.corr)];
     if (!HS && st.accent !== "any") chips.push(lab("accent", st.accent));
     if (st.mode === "rp") chips.push("相手：" + lab("diff", st.diff));
+    if (extOn()) chips.push("乗ってきたら延長");
     if (st.extra.trim()) chips.push("追加の希望あり");
     $("#ticket").innerHTML = ticketHTML({ icon: IC[st.mode], mode: md.ja, title: t.title, sub: t.sub, body: t.body, reroll: t.reroll, chips, stubIcon: IC[voice ? "voice" : "text"], stubB: voice ? "音声" : "文字", stubS: t.mins });
     $("#barMode").textContent = "STEP 1・" + md.ja;
@@ -1272,7 +1360,7 @@ function renderCards() {
   if (m === "qa" || m === "rp") h = LIST[m].map(x => '<button class="card" type="button" data-card="' + x.id + '"' + pressed(x.id) + '><span class="ja">' + esc(x.ja) + '</span><span class="en">' + esc(x.en) + "</span></button>").join("");
   if (m === "db") h = LIST[m].map(x => '<button class="card mot" type="button" data-card="' + x.id + '"' + pressed(x.id) + '><span class="en">' + esc(x.en) + '</span><span class="ja">' + esc(x.ja) + "</span></button>").join("");
   if (m === "iv") h = LIST[m].map(x => '<button class="card" type="button" data-card="' + x.id + '"' + pressed(x.id) + '><span class="ja">' + esc(x.ja) + '</span><span class="en">' + esc(x.en) + '</span><span class="ds">' + esc(x.desc) + "</span></button>").join("");
-  if (m !== "iv") h += '<button class="card sp" type="button" data-card="__rand" aria-pressed="false"><span class="ja">おまかせ</span><span class="en">ランダムに選ぶ</span></button>' +
+  if (m !== "iv") h += '<button class="card sp" type="button" data-card="__rand"' + pressed("__rand") + '><span class="ja">おまかせ</span><span class="en">ランダムに選ぶ</span></button>' +
     '<button class="card sp" type="button" data-card="__custom"' + pressed("__custom") + '><span class="ja">自分で決める</span><span class="en">' + (m === "rp" ? "場面を入力" : "テーマを入力") + "</span></button>";
   el.className = "cards" + (m === "db" || m === "iv" ? " wide" : "");
   el.innerHTML = h;
@@ -1305,7 +1393,8 @@ function renderOpts() {
 
 function renderSettings() {
   OPT.level = A.levels.map(l => [l.id, l.ja]);
-  let h = seg("level", HS ? "自分のレベル" : "レベル") + seg("io", "話し方") + seg("corr", "まちがいの訂正") + '<div id="lenBox">' + seg("len", "練習の長さ") + "</div>";
+  let h = seg("level", HS ? "自分のレベル" : "レベル") + seg("io", "話し方") + seg("corr", "まちがいの訂正") + '<div id="lenBox">' + seg("len", "練習の長さ") +
+    '<label class="check ext"><input type="checkbox" id="extend"' + (st.extend ? " checked" : "") + ">乗ってきたら延長する（時間になったら「続ける？」と聞いてもらう）</label></div>";
   h += HS
     ? '<fieldset><legend>日本語の使用</legend><label class="check"><input type="checkbox" id="jp"' + (st.jp ? " checked" : "") + ">困ったら日本語で言ってもOKにする</label></fieldset>"
     : seg("accent", "英語の種類");
@@ -1355,7 +1444,7 @@ function setView(v, scroll) {
 }
 
 function update() {
-  $("#lenBox").hidden = st.mode === "rp" || (st.mode === "iv" && !!cur().fixed);
+  $("#lenBox").hidden = !lenOn();
   renderTicket();
   $("#prompt").value = st.view === "review" ? buildReview() : buildPrompt();
   save();
@@ -1380,33 +1469,50 @@ async function copy(btn) {
     ? (r ? "コピーしました。練習したチャットに戻って貼り付け、送信してください。" : "コピーしました。ChatGPTを開いて貼り付け、送信してください。")
     : "自動でコピーできませんでした。下の欄が開いたら、全選択してコピーしてください。";
   if (ok) {
+    if (!r) markDone();
     const s = $("#stamp"); s.classList.remove("on"); void s.offsetWidth; s.classList.add("on");
     if (btn && btn.id === "copy2") { btn.textContent = "コピー済"; setTimeout(() => { btn.textContent = "コピー"; }, 1600); }
   }
 }
 
+// 「いつもの設定に戻す」：STEP 1 の選択と設定を、版ごとの最初の設定（data_*.js の defaults）に戻す
+function resetPractice() {
+  const f = fresh();
+  ["mode", "level", "io", "corr", "len", "jp", "accent", "style", "order", "diff", "dbf", "stance", "extend", "extra"].forEach(k => { st[k] = f[k]; });
+  Object.assign(st.sel, f.sel);
+  redraw();
+  renderSettings(); renderModes(); renderCards(); renderOpts(); update();
+  const msg = $("#msg"); msg.className = "msg ok"; msg.textContent = A.resetLabel.replace("戻す", "戻しました。");
+}
+
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-view],[data-mode],[data-card],[data-crit],#reroll,#copy,#copy2");
+  const t = e.target.closest("[data-view],[data-mode],[data-card],[data-crit],#reroll,#reset,#copy,#copy2");
   if (!t) return;
+  if (t.id === "reset") { resetPractice(); return; }
   if (t.dataset.view) { setView(t.dataset.view, t.id === "nextstep"); return; }
   if (t.dataset.mode) { st.mode = t.dataset.mode; renderModes(); renderCards(); renderOpts(); update(); return; }
   if (t.dataset.crit) { const k = t.dataset.crit; st.crit[k] = !st.crit[k]; renderCrits(); update(); return; }
   if (t.dataset.card) {
     const id = t.dataset.card;
-    if (id === "__rand") { const L = LIST[st.mode].filter(x => x.id !== st.sel[st.mode]); st.sel[st.mode] = L[Math.floor(Math.random() * L.length)].id; }
+    if (id === "__rand") { st.sel[st.mode] = "__rand"; draw(st.mode); st.drawn.at = Date.now(); }
     else st.sel[st.mode] = id;
     renderCards(); renderOpts(); update();
     if (id === "__custom") { const f = $("#modeOpts input[type=text]"); if (f) f.focus(); }
     else if (window.innerWidth <= 960 && id === "__rand") $("#ticket").scrollIntoView({ block: "nearest", behavior: "smooth" });
     return;
   }
-  if (t.id === "reroll") { st.seed = (st.seed * 48271 + 7) % 2147483646 + 1; update(); return; }
+  if (t.id === "reroll") {
+    if (isRand()) { draw(st.mode); st.drawn.at = Date.now(); }
+    else if (st.mode === "qa" && st.order === "shuffle") newPick(cur(), st.pick.main);
+    st.seed = (st.seed * 48271 + 7) % 2147483646 + 1; update(); return;
+  }
   copy(t);
 });
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.type === "radio" && t.name) { st[t.name] = t.value; if (t.name === "dbf") renderOpts(); update(); }
   else if (t.id === "jp") { st.jp = t.checked; update(); }
+  else if (t.id === "extend") { st.extend = t.checked; update(); }
   else if (t.dataset && t.dataset.inc) { st.inc[t.dataset.inc] = t.checked; if (t.dataset.inc === "corr") $("#amtBox").hidden = !t.checked; update(); }
 });
 document.addEventListener("input", e => {
@@ -1417,6 +1523,7 @@ document.addEventListener("input", e => {
 });
 
 $("#lead").textContent = A.lead;
+$("#resetLabel").textContent = A.resetLabel;
 $("#cmds").innerHTML = A.commands.map(c => "<tr><td>" + esc(c[0]) + "</td><td>" + esc(c[1]) + "</td></tr>").join("");
 $("#notes").innerHTML = A.notes.map(n => "<li>" + esc(n) + "</li>").join("");
 renderSettings(); renderModes(); renderCards(); renderOpts(); setView(st.view);

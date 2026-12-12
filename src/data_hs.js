@@ -14,6 +14,7 @@ window.APP = {
   ],
   defLevel: "ep2",
   eikenGrades: ["g3", "gp2", "gp2p", "g2", "gp1"],
+  resetLabel: "最初の設定に戻す",
   commands: [
     ["Hint", "ヒントをもらう（使える単語や答え方の始め）", "give me a hint (useful words, or how to start my answer)."],
     ["Repeat", "もう一度言ってもらう", "say your last sentence again."],
